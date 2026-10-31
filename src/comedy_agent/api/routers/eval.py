@@ -546,6 +546,7 @@ async def list_eval_sessions(
                     "topic": s.topic,
                     "status": s.status,
                     "total": s.total,
+                    "result_id": results[0].result_id if results else None,
                     "rated": sum(1 for r in results if r.rating is not None),
                     "top_count": sum(1 for r in results if r.rating == "top"),
                     "created_at": s.created_at.isoformat() if s.created_at else "",

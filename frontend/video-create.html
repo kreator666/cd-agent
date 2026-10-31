@@ -636,13 +636,23 @@ async function createVideo() {
   }
 
   try {
-    // 该段子若已有视频任务，优先返回已有任务进度（从当前阶段继续），避免重复创建从头开始
+    // 该段子若已有视频任务：保存当前编辑后，直接跳转到进度最靠后的已有任务，
+    // 从上次工作到的阶段继续，而不是创建新任务从头开始
     try {
       const listRes = await apiFetch('/video/jobs?limit=50');
       const listData = await listRes.json();
-      const existing = (listData.jobs || []).find(j => j.result_id === currentResultId);
-      if (existing && confirm('该段子已有视频任务，「确定」前往查看已有进度，「取消」则创建新任务')) {
-        window.location.href = '/static/video-workbench.html?job_id=' + encodeURIComponent(existing.job_id);
+      const existingJobs = (listData.jobs || []).filter(j => j.result_id === currentResultId);
+      if (existingJobs.length) {
+        const progressOf = j => (j.stages || []).filter(s => s.status === 'done').length;
+        existingJobs.sort((a, b) =>
+          progressOf(b) - progressOf(a) || new Date(b.created_at) - new Date(a.created_at));
+        const target = existingJobs[0];
+        const merged = buildMergedContent();
+        await apiFetch(`/eval/results/${currentResultId}/content`, {
+          method: 'PUT',
+          body: JSON.stringify({ content: merged }),
+        });
+        window.location.href = '/static/video-workbench.html?job_id=' + encodeURIComponent(target.job_id);
         return;
       }
     } catch (e) {
@@ -679,9 +689,43 @@ async function createVideo() {
 
 /* ---------- 我的历史 ---------- */
 
+const VIDEO_STAGE_ORDER = ['script', 'assets', 'storyboard', 'video', 'post'];
+const VIDEO_STAGE_LABELS = { script: '剧本分镜', assets: '画面资产', storyboard: '分镜预览', video: '视频合成', post: '后期配音' };
+
+// result_id → 视频任务进度摘要（furthest done stage label / 未开始 / 已完成）
+let videoProgressMap = {};
+
+async function loadVideoProgressMap() {
+  try {
+    const res = await apiFetch('/video/jobs?limit=50');
+    const data = await res.json();
+    const map = {};
+    for (const j of (data.jobs || [])) {
+      if (!j.result_id) continue;
+      const doneStages = (j.stages || []).filter(s => s.status === 'done').map(s => s.name);
+      const lastDone = [...VIDEO_STAGE_ORDER].reverse().find(n => doneStages.includes(n));
+      let label;
+      if (lastDone === 'post') label = '视频已完成';
+      else if (lastDone) label = `视频进度：${VIDEO_STAGE_LABELS[lastDone]}`;
+      else label = '视频未开始';
+      // 同一 result 取进度最靠后的任务
+      if (!(j.result_id in map) || VIDEO_STAGE_ORDER.indexOf(lastDone || '') > VIDEO_STAGE_ORDER.indexOf(map[j.result_id].lastDone || '')) {
+        map[j.result_id] = { label, lastDone: lastDone || null };
+      }
+    }
+    videoProgressMap = map;
+  } catch (e) {
+    console.warn('加载视频任务进度失败', e);
+    videoProgressMap = {};
+  }
+}
+
 async function loadHistory() {
   try {
-    const res = await apiFetch('/eval/sessions?limit=50');
+    const [res] = await Promise.all([
+      apiFetch('/eval/sessions?limit=50'),
+      loadVideoProgressMap(),
+    ]);
     const data = await res.json();
     // 服务端不支持按 skill_name 过滤，这里前端过滤
     const items = (data.sessions || []).filter(s => s.skill_name === 'standup_short');
@@ -696,17 +740,20 @@ function renderHistory(items) {
     historyList.innerHTML = '<div class="history-empty">暂无短视频段子历史，先在左侧生成一版吧。</div>';
     return;
   }
-  historyList.innerHTML = items.map(s => `
+  historyList.innerHTML = items.map(s => {
+    const vp = s.result_id ? videoProgressMap[s.result_id] : null;
+    const vpBadge = vp ? `<span style="color:var(--orange);"> · 🎬 ${escapeHtml(vp.label)}</span>` : '';
+    return `
     <div class="history-item">
       <div class="history-item-main">
         <div class="history-title">${escapeHtml(s.topic)} · ${escapeHtml(s.model)}</div>
-        <div class="history-meta">${new Date(s.created_at).toLocaleString()} · ${s.total} 个结果 · ${escapeHtml(s.status)}</div>
+        <div class="history-meta">${new Date(s.created_at).toLocaleString()} · ${s.total} 个结果 · ${escapeHtml(s.status)}${vpBadge}</div>
       </div>
       <div class="history-item-actions">
         <button class="history-open-btn" onclick="loadHistorySession('${s.session_id}')">查看 / 编辑</button>
       </div>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
 }
 
 async function loadHistorySession(sessionId) {

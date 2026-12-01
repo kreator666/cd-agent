@@ -22,7 +22,7 @@ def mirror_upload(subdir: str, save_name: str, content: bytes) -> None:
     """把上传的文件镜像到 STATIC_DEPLOY_DIR 下的子目录。
 
     Args:
-        subdir: 部署目录下的子目录名（如 "avatars"、"qr_codes"、"swap_images"）。
+        subdir: 部署目录下的子目录名（如 "avatars"、"qr_codes"）。
         save_name: 保存文件名。
         content: 文件字节内容。
     """

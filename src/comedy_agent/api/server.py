@@ -481,9 +481,9 @@ async def list_skills() -> SkillListResponse:
 @app.post("/skills/install", response_model=SkillListResponse, tags=["skills"])
 async def install_skill(
     request: SkillInstallRequest,
-    user_id: str = Depends(get_current_user),
+    _admin: str = Depends(require_admin),
 ) -> SkillListResponse:
-    """安装新 Skill（声明式或代码式）。"""
+    """安装新 Skill（声明式或代码式，仅管理员 —— skill.py 会在服务端执行）。"""
     if state.orch is None:
         raise HTTPException(status_code=503, detail="服务未就绪")
 
@@ -530,9 +530,9 @@ async def install_skill(
 @app.delete("/skills/{name}", response_model=dict[str, Any], tags=["skills"])
 async def uninstall_skill(
     name: str,
-    user_id: str = Depends(get_current_user),
+    _admin: str = Depends(require_admin),
 ) -> dict[str, Any]:
-    """卸载插件 Skill。"""
+    """卸载插件 Skill（仅管理员）。"""
     if state.orch is None:
         raise HTTPException(status_code=503, detail="服务未就绪")
 
@@ -556,9 +556,9 @@ async def uninstall_skill(
 
 @app.post("/skills/reload", response_model=SkillReloadResponse, tags=["skills"])
 async def reload_skills(
-    user_id: str = Depends(get_current_user),
+    _admin: str = Depends(require_admin),
 ) -> SkillReloadResponse:
-    """热重载所有插件 Skill。"""
+    """热重载所有插件 Skill（仅管理员 —— 会重新导入 skills/ 目录下的 skill.py）。"""
     if state.orch is None:
         raise HTTPException(status_code=503, detail="服务未就绪")
     stats = state.orch.reload_plugins()

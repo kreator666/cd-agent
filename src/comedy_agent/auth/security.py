@@ -12,8 +12,12 @@ from comedy_agent.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-# JWT 配置
-SECRET_KEY = getattr(settings, "secret_key", None) or "comedy-agent-dev-secret-key-change-in-production"
+# JWT 配置（SECRET_KEY 未配置时回退到公开开发默认值，仅限本地测试）
+if settings.secret_key:
+    SECRET_KEY = settings.secret_key
+else:
+    SECRET_KEY = "comedy-agent-dev-secret-key-change-in-production"
+    logger.warning("SECRET_KEY 未配置，JWT 使用公开的开发默认密钥，生产环境必须在 .env 中设置 SECRET_KEY")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_DAYS = 7
 

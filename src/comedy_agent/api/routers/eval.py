@@ -28,7 +28,7 @@ from comedy_agent.models.factory import ModelFactory
 from comedy_agent.services.script_sections import (
     parse_sections as parse_script_sections,
 )
-from comedy_agent.skills.loader import load_skill_config, load_single_skill
+from comedy_agent.skills.loader import load_skill_config, load_single_skill, validate_skill_name
 from comedy_agent.skills.prompt_sections import (
     parse_sections,
     section_id_from_title,
@@ -71,6 +71,14 @@ class EvalCreateRequest(BaseModel):
     emotion: str = Field(description="情绪")
     duration: int = Field(default=3, description="时长（分钟）")
     structure: str | None = Field(default=None, description="故事结构（standup_short 用，非法值由 Skill 兜底为 random）")
+
+    @field_validator("skill_name")
+    @classmethod
+    def _validate_skill_name(cls, value: str) -> str:
+        value = value.strip()
+        if not validate_skill_name(value):
+            raise ValueError("Skill 名称不合法，只允许字母、数字、下划线和连字符")
+        return value
 
 
 class EvalCreateResponse(BaseModel):
@@ -322,6 +330,8 @@ async def get_skill_sections(
     user_id: str = Depends(get_current_user),
 ) -> SkillSectionsResponse:
     """获取指定 Skill 的可组合章节模板。"""
+    if not validate_skill_name(skill_name):
+        raise HTTPException(status_code=400, detail="Skill 名称不合法")
     skill_dir = Path(settings.skills_dir) / skill_name
     if not skill_dir.is_dir():
         raise HTTPException(status_code=404, detail=f"Skill '{skill_name}' 不存在")

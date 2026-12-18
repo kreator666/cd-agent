@@ -108,6 +108,9 @@ class Settings(BaseSettings):
     admin_user_id: str = Field(default="admin", alias="ADMIN_USER_ID")
     admin_password: str = Field(default="admin", alias="ADMIN_PASSWORD")
 
+    # JWT 签名密钥（生产环境必须在 .env 中设置强随机值，否则回退到公开的开发默认值）
+    secret_key: str | None = Field(default=None, alias="SECRET_KEY")
+
     # 阿里云 Workbench CLI（ECS 远程运维）
     ecs_workbench_enabled: bool = Field(default=False, alias="ECS_WORKBENCH_ENABLED")
     ecs_workbench_profile: str = Field(default="default", alias="ECS_WORKBENCH_PROFILE")

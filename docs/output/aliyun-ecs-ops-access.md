@@ -79,7 +79,7 @@ workbench daemon status                           # 后台守护进程状态
 | 域名 | `comedyclaw.cn` + `www.comedyclaw.cn`（均已解析到本机） |
 | HTTPS 证书 | Let's Encrypt ECC 证书，`/etc/nginx/ssl/comedyclaw.crt` + `.key` |
 | 证书管理 | acme.sh（`/root/.acme.sh`），cron 自动续期（约 60 天一次），reload 自动执行 |
-| 后端 API | uvicorn `comedy_agent.api.server:app`，监听 **127.0.0.1:8000**（nginx 反代，支持 SSE 流式） |
+| 后端 API | uvicorn `comedy_agent.api.server:app`，监听 **127.0.0.1:8000**（nginx 反代，支持 SSE 流式）；2026-12-18 起由 systemd `cd-agent.service` 托管 |
 | 前端资源 | 前端代码内链接硬编码为 `/static/xxx`，nginx 用 `alias` 映射到 `/var/www/frontend/` |
 
 ### nginx 路由规则（同一域名下前后端共存）
@@ -91,12 +91,12 @@ workbench daemon status                           # 后台守护进程状态
 
 ### 发布流程（照做即可）
 
-服务器上仓库路径：`/root/workspace/cd-agent`（分支 `v3_new`），nginx 站点目录：`/var/www/frontend`。
+服务器上仓库路径：`/root/workspace/cd-agent`（分支 `new-version`），nginx 站点目录：`/var/www/frontend`。
 
 **标准发布（改完代码并 push 到 GitHub 后）：**
 
 ```bash
-ssh claw 'cd /root/workspace/cd-agent && git pull origin v3_new && cp -r frontend/. /var/www/frontend/'
+ssh claw 'cd /root/workspace/cd-agent && git pull origin new-version && cp -r frontend/. /var/www/frontend/'
 ```
 
 然后验证：
@@ -108,12 +108,13 @@ curl -sk -o /dev/null -w "%{http_code}\n" https://www.comedyclaw.cn/health    # 
 
 **说明：**
 - 前端静态文件：`cp -r frontend/. /var/www/frontend/` 即生效，无需重启 nginx
-- 后端 Python 代码：uvicorn 以 `--reload` 运行，pull 后自动热重载，无需手动重启
-- 改了 `requirements.txt` 或 uvicorn 挂掉时，才需要重启后端：
+- 后端 Python 代码：**systemd 托管（2026-12-18 起，`cd-agent.service`，监听 127.0.0.1:8000，无 --reload）**，pull 后需重启生效：
 
 ```bash
-ssh claw 'ps aux | grep "uvicorn comedy_agent" | grep -v grep | awk "{print \$2}" | xargs -r kill; cd /root/workspace/cd-agent && nohup python3 -m uvicorn comedy_agent.api.server:app --host 0.0.0.0 --port 8000 --reload > /var/log/uvicorn.log 2>&1 &'
+ssh claw 'cd /root/workspace/cd-agent && git pull origin new-version && systemctl restart cd-agent'
 ```
+
+> 安全教训（2026-11-13~12-01 入侵事件）：后端曾以 `--host 0.0.0.0:8000 --reload` 裸跑且安全组放行 8000，任何注册用户可经 `POST /skills/install` 写入并执行 skill.py（root 权限），被用于植入后门。现已修复：skill 管理接口仅管理员（`require_admin`）、JWT 改用 `.env` 中的 `SECRET_KEY`（已轮换，旧 token 全失效）、uvicorn 收回 127.0.0.1 并由 systemd 托管。**不要再用 nohup / 0.0.0.0 / --reload 方式启动**。安全组 8000 入方向规则待控制台删除。
 
 **只改单个前端文件的快速发布：**
 
